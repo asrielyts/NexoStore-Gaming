@@ -25,7 +25,8 @@ public class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http, JwtFilter jwt) throws Exception {
         return http.csrf(c -> c.disable()).cors(Customizer.withDefaults()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).authorizeHttpRequests(a -> a
                 .requestMatchers("/api/auth/**", "/api/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/h2-console/**").hasRole("ADMIN")
+                .requestMatchers("/api/cart/**").permitAll()
+                .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/catalog", "/api/catalog/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/orders", "/api/messages").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/orders/**").permitAll()

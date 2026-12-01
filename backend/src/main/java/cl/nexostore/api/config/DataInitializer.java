@@ -1,6 +1,7 @@
 package cl.nexostore.api.config;
 
 import cl.nexostore.api.user.*;
+import cl.nexostore.api.state.StoreDataService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,6 +9,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration
 public class DataInitializer {
+    @Bean
+    CommandLineRunner initializeStoreData(StoreDataService store) {
+        return args -> store.initializeRelationalData();
+    }
+
     @Bean
     CommandLineRunner seedUsers(StoreUserRepository repo, PasswordEncoder encoder) {
         return args -> {

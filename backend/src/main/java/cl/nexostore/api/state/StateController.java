@@ -46,19 +46,15 @@ public class StateController {
 
     @GetMapping("/orders/{id}")
     public ResponseEntity<?> orderResult(@PathVariable String id, @AuthenticationPrincipal String email) {
-        ObjectNode s = data.state();
-        for (JsonNode n : s.path("orders"))
-            if (id.equals(n.path("id").asText())) {
-                String owner = n.path("userId").asText("");
-                String current = users.findByEmailIgnoreCase(email == null ? "" : email).map(u -> String.valueOf(u.getId())).orElse("");
-                if (!owner.isBlank() && !owner.equals(current))
-                    return ResponseEntity.status(403).body(Map.of("error", "No autorizado"));
-                ObjectNode safe = ((ObjectNode) n).deepCopy();
-                safe.remove("customer");
-                safe.remove("userId");
-                return ResponseEntity.ok(safe);
-            }
-        return ResponseEntity.notFound().build();
+        Optional<ObjectNode> found = data.findOrder(id);
+        if (found.isEmpty()) return ResponseEntity.notFound().build();
+        ObjectNode safe = found.get();
+        String owner = safe.path("userId").asText("");
+        String current = users.findByEmailIgnoreCase(email == null ? "" : email).map(u -> String.valueOf(u.getId())).orElse("");
+        if (!owner.isBlank() && !owner.equals(current)) return ResponseEntity.status(403).body(Map.of("error", "No autorizado"));
+        safe.remove("customer");
+        safe.remove("userId");
+        return ResponseEntity.ok(safe);
     }
 
     @PostMapping("/messages")

@@ -4,10 +4,11 @@ Tienda demostrativa académica. React es solo la capa de presentación; la API S
 
 ## Arquitectura
 
-- `src/`: frontend React + Vite. Mantiene únicamente estado de interfaz en memoria (carrito y formularios temporales). No usa `localStorage` ni `sessionStorage` para datos de negocio ni tokens.
+- `src/`: frontend React + Vite. Mantiene estado de interfaz; el carrito se sincroniza con la API y H2. El navegador conserva solo una clave aleatoria de carrito y una copia de respaldo local del carrito; nunca guarda tokens de autenticación.
 - `backend/`: API REST Spring Boot 3, Java 17, Maven, Spring Security, JWT y Spring Data JPA.
 - `backend/data/nexostore.mv.db`: base H2 local creada al ejecutar la API.
-- `backend/src/main/resources/store-seed.json`: catálogo y publicaciones iniciales, cargados por el backend una sola vez.
+- `backend/src/main/resources/store-seed.json`: datos iniciales de catálogo y publicaciones.
+- `DATABASE_STORAGE_REVIEW.md`: tablas SQL y consultas para revisar productos, pedidos, líneas de compra, mensajes, usuarios y carritos.
 - `docs/`: guía de arquitectura, integración, pauta y pruebas.
 
 ## Requisitos
@@ -19,7 +20,7 @@ Tienda demostrativa académica. React es solo la capa de presentación; la API S
 ## Ejecutar en Windows
 
 1. Abre `backend/pom.xml` como proyecto Maven en IntelliJ IDEA y selecciona JDK 17 para Project SDK, Maven importer y runner.
-2. Ejecuta `mvn spring-boot:run` desde la carpeta `backend` (o desde la ventana Maven de IntelliJ).
+2. Ejecuta `mvn spring-boot:run` desde la carpeta `backend` (o desde la ventana Maven de IntelliJ). En la configuración de ejecución de IntelliJ, usa `backend` como Working directory para que H2 se cree en `backend/data/nexostore.mv.db`.
 3. En una terminal de la raíz ejecuta `npm ci` y luego `npm run dev`.
 4. Abre `http://localhost:5173`.
 
@@ -31,7 +32,7 @@ También puedes usar `INICIAR_NEXOSTORE.bat` si Maven y Node están disponibles 
 - API health: `http://localhost:8080/api/health`
 - Catálogo público: `http://localhost:8080/api/catalog`
 - Swagger: `http://localhost:8080/swagger-ui/index.html`
-- H2 Console: `http://localhost:8080/h2-console` (requiere sesión de administrador)
+- H2 Console local: `http://localhost:8080/h2-console` (acceso de desarrollo; no habilitar públicamente)
 - JDBC: `jdbc:h2:file:./data/nexostore`, usuario `sa`, contraseña vacía para desarrollo local
 
 ## Cuentas demo locales
@@ -48,8 +49,14 @@ Estas credenciales son únicamente para la evaluación local. Cambia las contras
 - `GET /api/catalog` devuelve solo productos, categorías y publicaciones.
 - `GET /api/state` y `/api/admin/**` requieren rol ADMIN y devuelven usuarios sin hashes ni contraseñas.
 - El backend calcula precios y totales de órdenes, valida stock y lo descuenta únicamente cuando la compra simulada se aprueba.
-- Los mensajes, órdenes, usuarios, catálogo e inventario se guardan en H2. El carrito es temporal en memoria y se valida nuevamente en el servidor al comprar.
+- Usuarios, productos, categorías, publicaciones, mensajes, órdenes y líneas de pedido se guardan en tablas H2. El carrito también se persiste en `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`, usando una clave aleatoria del navegador. El backend valida stock nuevamente al comprar.
 - Los pagos son simulados; no se procesan tarjetas ni transacciones reales.
+
+## Tablas de base de datos
+
+Las tablas activas son `STORE_USERS`, `PRODUCTS`, `CATEGORIES`, `POSTS`, `ORDERS`, `ORDER_ITEMS`, `CONTACT_MESSAGES`, `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`. La tabla `STORE_SNAPSHOT` se conserva como estructura legacy de migración, pero ya no recibe escrituras.
+
+Al primer arranque de esta versión, el backend migra el contenido de la fila antigua `STORE_SNAPSHOT` a las tablas relacionales y elimina esa fila después de migrar correctamente. **Haz una copia de `backend/data/nexostore.mv.db` antes de actualizar y conserva ese archivo para que la migración pueda recuperar tus datos.** Si no hay datos anteriores, carga `store-seed.json`.
 
 ## Variables de entorno
 

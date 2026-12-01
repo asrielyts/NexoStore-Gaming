@@ -53,6 +53,17 @@ export async function loadCatalog() {
     };
 }
 
+export async function loadCart(cartKey) {
+    return api(`/api/cart/${encodeURIComponent(cartKey)}`);
+}
+
+export async function persistCart(cartKey, items) {
+    return api(`/api/cart/${encodeURIComponent(cartKey)}`, {
+        method: 'PUT',
+        body: JSON.stringify({items}),
+    });
+}
+
 export async function loadAdminState() {
     const data = await api('/api/state');
     return {

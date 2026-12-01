@@ -1,0 +1,27 @@
+# Frontend dependencies/build
+node_modules/
+dist/
+coverage/
+
+# Backend build and local H2 data
+backend/target/
+backend/data/*.mv.db
+backend/data/*.trace.db
+backend/data/*.lock.db
+backend/data/*.db
+
+# Local secrets/configuration
+.env
+.env.*
+!.env.example
+.env.local
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
