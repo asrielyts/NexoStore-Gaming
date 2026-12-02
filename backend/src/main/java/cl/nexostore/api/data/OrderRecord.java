@@ -19,6 +19,8 @@ public class OrderRecord {
     @Column(nullable=false, length=150) public String customerRegion;
     @Lob public String customerNotes;
     @Column(nullable=false, precision=14, scale=2) public BigDecimal total = BigDecimal.ZERO;
+    @Column(length=80) public String couponCode;
+    @Column(precision=14, scale=2) public BigDecimal discountAmount=BigDecimal.ZERO;
     @Column(nullable=false, length=80) public String paymentMethod;
     @Column(nullable=false, length=40) public String status;
     @OneToMany(mappedBy="order", cascade=CascadeType.ALL, orphanRemoval=true, fetch=FetchType.LAZY)

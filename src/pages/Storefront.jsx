@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import {useStore} from '../context/StoreContext';
 import {ProductCard, ProductGrid, SectionTitle, Empty, TrustStrip, QuantityControl} from '../components/Shared';
-import {createMessage, createOrder, money, cartTotal, api} from '../data/database';
+import {createMessage, createOrder, money, cartTotal, api, validateCoupon} from '../data/database';
 
 export function Home() {
     const {db} = useStore();
@@ -237,11 +237,16 @@ export function Checkout() {
     const [method, setMethod] = useState('transferencia');
     const [failure, setFailure] = useState(false);
     const [error, setError] = useState('');
+    const [couponCode, setCouponCode] = useState('');
+    const [coupon, setCoupon] = useState(null);
+    const [couponError, setCouponError] = useState('');
     const lines = cart.map(item => ({
         ...item,
         product: db.products.find(p => p.id === item.productId)
     })).filter(i => i.product);
-    const total = cartTotal(lines, db.products);
+    const subtotal = cartTotal(lines, db.products);
+    const total = Math.max(0, subtotal - (Number(coupon?.discountAmount) || 0));
+    const applyCoupon = async () => { try { const result=await validateCoupon(couponCode,subtotal); setCoupon(result); setCouponError(''); } catch(err) { setCoupon(null); setCouponError(err.message); } };
     const submit = async e => {
         e.preventDefault();
         setError('');
@@ -250,7 +255,8 @@ export function Checkout() {
                 customer: form,
                 items: cart,
                 paymentMethod: method,
-                simulateFailure: failure
+                simulateFailure: failure,
+                couponCode: coupon?.code || '' 
             });
             if (!failure) setCart([]);
             navigate('/resultado/' + (failure ? 'error' : 'exito') + '/' + order.id);
@@ -293,6 +299,8 @@ export function Checkout() {
                 <div className="panel-title">Tu pedido</div>
                 {lines.map(({product, quantity}) => <div className="summary-line" key={product.id}>
                     <span>{product.name} × {quantity}</span><b>{money(product.price * quantity)}</b></div>)}
+                <div className="coupon-entry"><label className="form-label">Cupón de descuento</label><div className="d-flex gap-2"><input className="form-control" placeholder="Código de cupón" value={couponCode} onChange={e=>{setCouponCode(e.target.value.toUpperCase());setCoupon(null);}}/><button type="button" className="btn btn-outline-light" onClick={applyCoupon}>Aplicar</button></div>{coupon&&<p className="text-success mt-2">Cupón {coupon.code} aplicado: −{money(coupon.discountAmount)}</p>}{couponError&&<p className="text-danger mt-2">{couponError}</p>}</div>
+                {coupon&&<div className="summary-line"><span>Subtotal</span><b>{money(subtotal)}</b></div>}{coupon&&<div className="summary-line"><span>Descuento</span><b>−{money(coupon.discountAmount)}</b></div>}
                 <div className="summary-total"><span>Total</span><b>{money(total)}</b></div>
                 <button type="submit" className="btn btn-neon w-100 justify-content-center">SIMULAR PAGO <ArrowRight
                     size={17}/></button>
@@ -325,7 +333,7 @@ export function OrderResult() {
             <p>{ok ? 'Tu pedido de demostración ha sido registrado en el servidor.' : 'El pago fue rechazado deliberadamente para demostrar el flujo de error. Puedes intentarlo nuevamente.'}</p>
             <div className="result-lines">{order.items.map(p => <div className="summary-line" key={p.productId}>
                 <span>{p.name} × {p.quantity}</span><b>{money(p.subtotal)}</b></div>)}
-                <div className="summary-total"><span>Total</span><b>{money(order.total)}</b></div>
+                {order.couponCode&&<><div className="summary-line"><span>Subtotal</span><b>{money(order.subtotal)}</b></div><div className="summary-line"><span>Cupón {order.couponCode}</span><b>−{money(order.discountAmount)}</b></div></>}<div className="summary-total"><span>Total</span><b>{money(order.total)}</b></div>
             </div>
             <div className="d-flex justify-content-center gap-2 flex-wrap mt-4"><Link
                 to={ok ? '/productos' : '/checkout'}

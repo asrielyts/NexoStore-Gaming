@@ -20,7 +20,7 @@ La consola H2 está habilitada para desarrollo local y `web-allow-others=false`.
 
 ## Persistencia
 
-Los datos operativos se guardan en tablas SQL: `STORE_USERS`, `PRODUCTS`, `CATEGORIES`, `POSTS`, `ORDERS`, `ORDER_ITEMS`, `CONTACT_MESSAGES`, `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`.
+Los datos operativos se guardan en tablas SQL: `STORE_USERS`, `PRODUCTS`, `CATEGORIES`, `POSTS`, `ORDERS`, `ORDER_ITEMS`, `CONTACT_MESSAGES`, `SHOPPING_CARTS`, `SHOPPING_CART_ITEMS`, `SUPPLIERS` y `COUPONS`.
 
 Al primer arranque de esta versión, el backend migra el snapshot JSON antiguo a las tablas. Mantén `backend/data/nexostore.mv.db` al actualizar para conservar y migrar tus datos. Tras una migración correcta, la fila legacy de `STORE_SNAPSHOT` se elimina; la tabla puede seguir existiendo, pero ya no es el almacenamiento activo.
 

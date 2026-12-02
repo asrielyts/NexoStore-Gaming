@@ -22,3 +22,10 @@
 - `npm run build`, `npm test`, `mvn test` y `mvn package` no pudieron ejecutarse en el entorno de empaquetado: npm
   registry inaccesible y Maven no instalado. Deben ejecutarse localmente con las dependencias disponibles antes de la
   entrega final.
+
+## Administración de pedidos, cupones y proveedores
+- Se agregó eliminación de pedidos desde el panel administrativo con eliminación en cascada de sus líneas.
+- Se agregaron tablas SQL y CRUD administrativo de cupones y proveedores.
+- Los productos ahora tienen `supplierId` y requieren proveedor al crear/actualizar desde el panel.
+- Checkout valida cupones en el servidor, aplica porcentaje o monto fijo y consume el uso solo en pago simulado aprobado.
+- Se agregaron pruebas de servicio para cupón, asociación de proveedor y eliminación de pedido.

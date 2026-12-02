@@ -8,6 +8,7 @@ public class ProductRecord {
     @Id @Column(length=80) public String id;
     @Column(nullable=false, length=250) public String name;
     @Column(nullable=false, length=80) public String categoryId;
+    @Column(length=80) public String supplierId;
     @Column(nullable=false, precision=14, scale=2) public BigDecimal price = BigDecimal.ZERO;
     @Column(nullable=false, precision=14, scale=2) public BigDecimal oldPrice = BigDecimal.ZERO;
     @Column(nullable=false) public int stock;

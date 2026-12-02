@@ -28,7 +28,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/cart/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/catalog", "/api/catalog/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/messages").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/messages", "/api/coupons/validate").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/orders/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
                 .requestMatchers("/api/admin/**", "/api/state").hasRole("ADMIN")

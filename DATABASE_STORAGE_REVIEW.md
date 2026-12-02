@@ -7,14 +7,16 @@ La persistencia activa ya no usa `STORE_SNAPSHOT.PAYLOAD` como almacenamiento pr
 | Tabla | Datos |
 |---|---|
 | `STORE_USERS` | Cuentas, correo, contraseña cifrada, rol y estado activo. |
-| `PRODUCTS` | Un registro por producto; columnas `ID`, `NAME`, `CATEGORY_ID`, `PRICE`, `OLD_PRICE`, `STOCK`, `BADGE`, `ART`, `COLOR`, `DESCRIPTION`; `PAYLOAD` conserva atributos opcionales. |
+| `PRODUCTS` | Un registro por producto; incluye `SUPPLIER_ID` que lo relaciona con `SUPPLIERS`, además de nombre, categoría, precio, stock y atributos del producto. `PAYLOAD` conserva atributos opcionales. |
 | `CATEGORIES` | Un registro por categoría; columnas `ID`, `NAME`, `ICON`, `DESCRIPTION` y `PAYLOAD` para atributos opcionales. |
 | `POSTS` | Una fila por publicación/guía; columnas `ID`, `TAG`, `DATE`, `TITLE`, `EXCERPT`, `BODY` y `PAYLOAD` para atributos opcionales. |
-| `ORDERS` | Una fila por pedido; fecha, usuario asociado si inició sesión, datos del comprador, total, método de pago y estado. |
+| `ORDERS` | Una fila por pedido; fecha, usuario, datos del comprador, subtotal, descuento aplicado, código de cupón, total, método de pago y estado. Se puede eliminar desde el panel; sus líneas se eliminan en cascada. |
 | `ORDER_ITEMS` | Una fila por línea de compra; pedido, ID y nombre del producto guardado al comprar, precio unitario, cantidad y subtotal. Conserva el precio/nombre histórico aunque luego se edite o elimine el producto del catálogo. |
 | `CONTACT_MESSAGES` | Mensajes de contacto con nombre, correo, texto y fecha. |
 | `SHOPPING_CARTS` | Carrito persistente identificado por una clave aleatoria del navegador y fecha de actualización. |
 | `SHOPPING_CART_ITEMS` | Productos y cantidades de cada carrito. |
+| `SUPPLIERS` | Proveedores: nombre, contacto, correo, teléfono, dirección y notas. |
+| `COUPONS` | Código, tipo y valor de descuento, límite de usos, usos realizados y fecha de expiración. El estado se calcula como disponible, canjeado o expirado. |
 
 ## Migración de datos existentes
 
@@ -56,6 +58,15 @@ SELECT ID, TAG, DATE, TITLE, EXCERPT FROM POSTS ORDER BY DATE DESC;
 SELECT ID, NAME, EMAIL, MESSAGE, DATE
 FROM CONTACT_MESSAGES
 ORDER BY DATE DESC;
+
+-- Proveedores y productos asociados
+SELECT s.ID, s.NAME AS SUPPLIER, p.ID AS PRODUCT_ID, p.NAME AS PRODUCT
+FROM SUPPLIERS s LEFT JOIN PRODUCTS p ON p.SUPPLIER_ID = s.ID
+ORDER BY s.NAME, p.NAME;
+
+-- Cupones y límites de uso
+SELECT ID, CODE, DISCOUNT_TYPE, DISCOUNT_VALUE, USES_LIMIT, USES_COUNT, EXPIRATION_DATE
+FROM COUPONS ORDER BY CODE;
 
 -- Usuarios (no seleccionar PASSWORD salvo que sea estrictamente necesario;
 -- contiene hash BCrypt, nunca contraseña en texto plano)

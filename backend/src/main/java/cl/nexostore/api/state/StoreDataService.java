@@ -24,13 +24,15 @@ public class StoreDataService {
     private final OrderRecordRepository orders;
     private final ShoppingCartRecordRepository carts;
     private final ShoppingCartItemRecordRepository cartItems;
+    private final SupplierRecordRepository suppliers;
+    private final CouponRecordRepository coupons;
     private final ObjectMapper mapper;
 
     public StoreDataService(StoreSnapshotRepository legacySnapshots, ProductRecordRepository products,
                             CategoryRecordRepository categories, PostRecordRepository posts,
                             MessageRecordRepository messages, OrderRecordRepository orders,
                             ShoppingCartRecordRepository carts, ShoppingCartItemRecordRepository cartItems,
-                            ObjectMapper mapper) {
+                            SupplierRecordRepository suppliers, CouponRecordRepository coupons, ObjectMapper mapper) {
         this.legacySnapshots = legacySnapshots;
         this.products = products;
         this.categories = categories;
@@ -39,6 +41,8 @@ public class StoreDataService {
         this.orders = orders;
         this.carts = carts;
         this.cartItems = cartItems;
+        this.suppliers = suppliers;
+        this.coupons = coupons;
         this.mapper = mapper;
     }
 
@@ -90,6 +94,12 @@ public class StoreDataService {
         result.set("posts", postArray);
         result.set("orders", orderArray);
         result.set("messages", messageArray);
+        ArrayNode supplierArray = mapper.createArrayNode();
+        suppliers.findAll().forEach(s -> supplierArray.add(supplierJson(s)));
+        ArrayNode couponArray = mapper.createArrayNode();
+        coupons.findAll().forEach(c -> couponArray.add(couponJson(c)));
+        result.set("suppliers", supplierArray);
+        result.set("coupons", couponArray);
         return result;
     }
 
@@ -181,6 +191,7 @@ public class StoreDataService {
         order.customerNotes = customer.path("notes").asText("").trim();
         order.paymentMethod = request.path("paymentMethod").asText("demo");
         order.status = failed ? "rechazado" : "pagado";
+        String requestedCoupon = request.path("couponCode").asText("").trim().toUpperCase(Locale.ROOT);
         BigDecimal total = BigDecimal.ZERO;
 
         for (var entry : quantities.entrySet()) {
@@ -207,7 +218,18 @@ public class StoreDataService {
                 products.save(product);
             }
         }
-        order.total = total;
+        BigDecimal discount = BigDecimal.ZERO;
+        CouponRecord coupon = null;
+        if (!requestedCoupon.isBlank()) {
+            coupon = coupons.findByCodeIgnoreCase(requestedCoupon).orElseThrow(() -> new IllegalArgumentException("Cupón no encontrado."));
+            validateCouponRecord(coupon);
+            discount = coupon.discountType.equals("percentage") ? total.multiply(coupon.discountValue).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP) : coupon.discountValue;
+            if (discount.compareTo(total) > 0) discount = total;
+            order.couponCode = coupon.code;
+        }
+        order.discountAmount = discount;
+        order.total = total.subtract(discount);
+        if (!failed && coupon != null) { coupon.usesCount++; coupons.save(coupon); }
         orders.save(order);
         return orderJson(orders.findById(order.id).orElse(order), true);
     }
@@ -233,6 +255,12 @@ public class StoreDataService {
 
     @Transactional
     public synchronized void deleteMessage(String id) { messages.deleteById(id); }
+
+    @Transactional
+    public synchronized void deleteOrder(String id) {
+        OrderRecord order = orders.findById(id).orElseThrow(() -> new NoSuchElementException("Pedido no encontrado."));
+        orders.delete(order);
+    }
 
     @Transactional
     public synchronized ObjectNode updateOrder(String id, String status) {
@@ -290,9 +318,77 @@ public class StoreDataService {
         categories.deleteById(id);
     }
 
+    @Transactional(readOnly = true)
+    public synchronized ArrayNode listSuppliers() {
+        ArrayNode out=mapper.createArrayNode(); suppliers.findAll().forEach(s->out.add(supplierJson(s))); return out;
+    }
+    @Transactional
+    public synchronized ObjectNode createSupplier(JsonNode body) {
+        SupplierRecord s=new SupplierRecord(); s.id="SUP-"+UUID.randomUUID().toString().substring(0,8);
+        applySupplier(s,body); return supplierJson(suppliers.save(s));
+    }
+    @Transactional
+    public synchronized ObjectNode updateSupplier(String id, JsonNode body) {
+        SupplierRecord s=suppliers.findById(id).orElseThrow(()->new NoSuchElementException("Proveedor no encontrado."));
+        applySupplier(s,body); return supplierJson(suppliers.save(s));
+    }
+    @Transactional
+    public synchronized void deleteSupplier(String id) {
+        if(!suppliers.existsById(id)) throw new NoSuchElementException("Proveedor no encontrado.");
+        if(products.findAll().stream().anyMatch(p->id.equals(p.supplierId))) throw new IllegalArgumentException("No se puede eliminar: hay productos asociados a este proveedor.");
+        suppliers.deleteById(id);
+    }
+    private void applySupplier(SupplierRecord s, JsonNode b) {
+        String name=b.path("name").asText("").trim(); if(name.isBlank()) throw new IllegalArgumentException("El nombre del proveedor es obligatorio.");
+        s.name=name; s.contactName=b.path("contactName").asText("").trim(); s.email=b.path("email").asText("").trim();
+        s.phone=b.path("phone").asText("").trim(); s.address=b.path("address").asText("").trim(); s.notes=b.path("notes").asText("").trim();
+    }
+    private ObjectNode supplierJson(SupplierRecord s) {
+        ObjectNode n=mapper.createObjectNode(); n.put("id",s.id); n.put("name",s.name); n.put("contactName",s.contactName==null?"":s.contactName); n.put("email",s.email==null?"":s.email); n.put("phone",s.phone==null?"":s.phone); n.put("address",s.address==null?"":s.address); n.put("notes",s.notes==null?"":s.notes); return n;
+    }
+    private void validateCouponRecord(CouponRecord c) {
+        if(c.expirationDate.isBefore(java.time.LocalDate.now())) throw new IllegalArgumentException("Este cupón está expirado.");
+        if(c.usesCount>=c.usesLimit) throw new IllegalArgumentException("Este cupón ya fue canjeado por completo.");
+    }
+    @Transactional(readOnly = true)
+    public synchronized ObjectNode validateCoupon(String code, BigDecimal subtotal) {
+        CouponRecord c=coupons.findByCodeIgnoreCase(code==null?"":code.trim()).orElseThrow(()->new IllegalArgumentException("Cupón no encontrado."));
+        validateCouponRecord(c); if(subtotal==null||subtotal.compareTo(BigDecimal.ZERO)<=0) throw new IllegalArgumentException("Subtotal inválido.");
+        BigDecimal discount=c.discountType.equals("percentage")?subtotal.multiply(c.discountValue).divide(BigDecimal.valueOf(100),2,java.math.RoundingMode.HALF_UP):c.discountValue;
+        if(discount.compareTo(subtotal)>0) discount=subtotal;
+        ObjectNode out=mapper.createObjectNode(); out.put("code",c.code); out.put("discountType",c.discountType); out.put("discountValue",c.discountValue); out.put("discountAmount",discount); out.put("total",subtotal.subtract(discount)); out.put("usesCount",c.usesCount); out.put("usesLimit",c.usesLimit); return out;
+    }
+    @Transactional(readOnly = true)
+    public synchronized ArrayNode listCoupons() { ArrayNode out=mapper.createArrayNode(); coupons.findAll().forEach(c->out.add(couponJson(c))); return out; }
+    @Transactional
+    public synchronized ObjectNode createCoupon(JsonNode b) {
+        CouponRecord c=new CouponRecord(); c.id="CPN-"+UUID.randomUUID().toString().substring(0,8); applyCoupon(c,b,true); return couponJson(coupons.save(c));
+    }
+    @Transactional
+    public synchronized ObjectNode updateCoupon(String id, JsonNode b) {
+        CouponRecord c=coupons.findById(id).orElseThrow(()->new NoSuchElementException("Cupón no encontrado.")); applyCoupon(c,b,false); return couponJson(coupons.save(c));
+    }
+    private void applyCoupon(CouponRecord c, JsonNode b, boolean creating) {
+        String code=b.path("code").asText(creating?"":" ").trim().toUpperCase(Locale.ROOT);
+        if(code.isBlank()) throw new IllegalArgumentException("El código del cupón es obligatorio.");
+        Optional<CouponRecord> existing=coupons.findByCodeIgnoreCase(code);
+        if(existing.isPresent()&&!existing.get().id.equals(c.id)) throw new IllegalArgumentException("Ya existe un cupón con ese código.");
+        String type=b.path("discountType").asText("percentage"); if(!Set.of("percentage","fixed").contains(type)) throw new IllegalArgumentException("Tipo de descuento inválido.");
+        BigDecimal value=decimal(b.path("discountValue")); if(value.compareTo(BigDecimal.ZERO)<=0 || (type.equals("percentage")&&value.compareTo(BigDecimal.valueOf(100))>0)) throw new IllegalArgumentException("El descuento debe ser mayor a 0 y el porcentaje no puede superar 100.");
+        int limit=b.path("usesLimit").asInt(1), count=b.path("usesCount").asInt(0); if(limit<1||count<0||count>limit) throw new IllegalArgumentException("Usos inválidos: el límite debe ser positivo y el usado no puede superarlo.");
+        try { c.expirationDate=java.time.LocalDate.parse(b.path("expirationDate").asText()); } catch(Exception ex){ throw new IllegalArgumentException("Indica una fecha de expiración válida (AAAA-MM-DD)."); }
+        c.code=code; c.discountType=type; c.discountValue=value; c.usesLimit=limit; c.usesCount=count; c.description=b.path("description").asText("").trim();
+    }
+    private ObjectNode couponJson(CouponRecord c) {
+        ObjectNode n=mapper.createObjectNode(); n.put("id",c.id); n.put("code",c.code); n.put("discountType",c.discountType); n.put("discountValue",c.discountValue); n.put("usesLimit",c.usesLimit); n.put("usesCount",c.usesCount); n.put("expirationDate",c.expirationDate.toString()); n.put("description",c.description==null?"":c.description);
+        String status=c.expirationDate.isBefore(java.time.LocalDate.now())?"expirado":(c.usesCount>=c.usesLimit?"canjeado":"disponible"); n.put("status",status); return n;
+    }
+    @Transactional
+    public synchronized void deleteCoupon(String id) { coupons.deleteById(id); }
+
     @Transactional
     public synchronized void resetStore() {
-        products.deleteAll(); categories.deleteAll(); posts.deleteAll(); messages.deleteAll(); orders.deleteAll(); cartItems.deleteAll(); carts.deleteAll();
+        products.deleteAll(); categories.deleteAll(); posts.deleteAll(); messages.deleteAll(); orders.deleteAll(); cartItems.deleteAll(); carts.deleteAll(); coupons.deleteAll(); suppliers.deleteAll();
         try (InputStream in = new ClassPathResource("store-seed.json").getInputStream()) {
             ObjectNode seed = (ObjectNode) mapper.readTree(in);
             importProducts(seed.path("products")); importCategories(seed.path("categories")); importPosts(seed.path("posts"));
@@ -312,7 +408,7 @@ public class StoreDataService {
             o.customerName=c.path("name").asText("Cliente"); o.customerEmail=c.path("email").asText("sin-correo@example.invalid");
             o.customerPhone=c.path("phone").asText(""); o.customerAddress=c.path("address").asText("Sin dirección");
             o.customerCity=c.path("city").asText(""); o.customerRegion=c.path("region").asText("Sin región"); o.customerNotes=c.path("notes").asText("");
-            o.total=decimal(n.path("total")); o.paymentMethod=n.path("paymentMethod").asText("demo"); o.status=n.path("status").asText("pagado");
+            o.total=decimal(n.path("total")); o.discountAmount=decimal(n.path("discountAmount")); o.couponCode=n.path("couponCode").asText(""); o.paymentMethod=n.path("paymentMethod").asText("demo"); o.status=n.path("status").asText("pagado");
             JsonNode lines=n.path("items"); if(lines.isArray()) for(JsonNode line:lines){ OrderItemRecord i=new OrderItemRecord(); i.order=o; i.productId=line.path("productId").asText(""); i.productName=line.path("name").asText("Producto"); i.unitPrice=decimal(line.path("unitPrice")); i.quantity=line.path("quantity").asInt(1); i.subtotal=decimal(line.path("subtotal")); o.items.add(i); }
             orders.save(o);
         }
@@ -320,19 +416,19 @@ public class StoreDataService {
 
     private void recordFromJson(JsonNode node, ProductRecord r) {
         ObjectNode p=node.deepCopy(); r.id=p.path("id").asText(); r.name=p.path("name").asText(); r.categoryId=p.path("categoryId").asText();
-        r.price=decimal(p.path("price")); r.oldPrice=decimal(p.path("oldPrice")); r.stock=p.path("stock").asInt(); r.badge=p.path("badge").asText(""); r.art=p.path("art").asText(""); r.color=p.path("color").asText(""); r.description=p.path("description").asText(""); r.payload=p.toString();
+        r.supplierId=p.path("supplierId").asText(""); r.price=decimal(p.path("price")); r.oldPrice=decimal(p.path("oldPrice")); r.stock=p.path("stock").asInt(); r.badge=p.path("badge").asText(""); r.art=p.path("art").asText(""); r.color=p.path("color").asText(""); r.description=p.path("description").asText(""); r.payload=p.toString();
     }
     private CategoryRecord categoryFromJson(JsonNode n) { CategoryRecord r=new CategoryRecord(); r.id=n.path("id").asText(); r.name=n.path("name").asText(); r.icon=n.path("icon").asText(""); r.description=n.path("description").asText(""); r.payload=n.toString(); return r; }
-    private ObjectNode productJson(ProductRecord r) { ObjectNode p=parseObject(r.payload); p.put("id",r.id); p.put("name",r.name); p.put("categoryId",r.categoryId); p.put("price",r.price); p.put("oldPrice",r.oldPrice); p.put("stock",r.stock); p.put("badge",r.badge==null?"":r.badge); p.put("art",r.art==null?"":r.art); p.put("color",r.color==null?"":r.color); p.put("description",r.description==null?"":r.description); return p; }
+    private ObjectNode productJson(ProductRecord r) { ObjectNode p=parseObject(r.payload); p.put("id",r.id); p.put("name",r.name); p.put("categoryId",r.categoryId); p.put("supplierId",r.supplierId==null?"":r.supplierId); p.put("price",r.price); p.put("oldPrice",r.oldPrice); p.put("stock",r.stock); p.put("badge",r.badge==null?"":r.badge); p.put("art",r.art==null?"":r.art); p.put("color",r.color==null?"":r.color); p.put("description",r.description==null?"":r.description); return p; }
     private ObjectNode messageJson(MessageRecord m) { ObjectNode n=mapper.createObjectNode(); n.put("id",m.id); n.put("name",m.name); n.put("email",m.email); n.put("message",m.message); n.put("date",m.date); return n; }
     private ObjectNode orderJson(OrderRecord o, boolean includeCustomer) {
         ObjectNode n=mapper.createObjectNode(); n.put("id",o.id); n.put("createdAt",o.createdAt.toString()); n.put("userId",o.userId==null?"":o.userId);
         if(includeCustomer){ ObjectNode c=mapper.createObjectNode(); c.put("name",o.customerName); c.put("email",o.customerEmail); c.put("phone",o.customerPhone); c.put("address",o.customerAddress); c.put("city",o.customerCity); c.put("region",o.customerRegion); c.put("notes",o.customerNotes==null?"":o.customerNotes); n.set("customer",c); }
         ArrayNode lines=mapper.createArrayNode(); for(OrderItemRecord i:o.items){ ObjectNode l=mapper.createObjectNode(); l.put("productId",i.productId==null?"":i.productId); l.put("name",i.productName); l.put("unitPrice",i.unitPrice); l.put("quantity",i.quantity); l.put("subtotal",i.subtotal); lines.add(l); }
-        n.set("items",lines); n.put("total",o.total); n.put("paymentMethod",o.paymentMethod); n.put("status",o.status); return n;
+        n.set("items",lines); n.put("subtotal",o.total.add(o.discountAmount==null?BigDecimal.ZERO:o.discountAmount)); n.put("discountAmount",o.discountAmount==null?BigDecimal.ZERO:o.discountAmount); n.put("couponCode",o.couponCode==null?"":o.couponCode); n.put("total",o.total); n.put("paymentMethod",o.paymentMethod); n.put("status",o.status); return n;
     }
     private void validateProduct(ObjectNode p) {
-        if (p.path("name").asText().isBlank() || p.path("price").asDouble(-1)<0 || p.path("oldPrice").asDouble(0)<0 || p.path("stock").asInt(-1)<0 || !categories.existsById(p.path("categoryId").asText()))
+        if (p.path("name").asText().isBlank() || p.path("price").asDouble(-1)<0 || p.path("oldPrice").asDouble(0)<0 || p.path("stock").asInt(-1)<0 || !categories.existsById(p.path("categoryId").asText()) || p.path("supplierId").asText("").isBlank() || !suppliers.existsById(p.path("supplierId").asText()))
             throw new IllegalArgumentException("Producto inválido.");
     }
     private BigDecimal decimal(JsonNode n) { try { return new BigDecimal(n.asText("0")); } catch(Exception e) { return BigDecimal.ZERO; } }

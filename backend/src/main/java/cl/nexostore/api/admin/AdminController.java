@@ -106,6 +106,42 @@ public class AdminController {
         }
     }
 
+    @DeleteMapping("/orders/{id}")
+    public ResponseEntity<?> deleteOrder(@PathVariable String id) {
+        try { data.deleteOrder(id); return ResponseEntity.noContent().build(); }
+        catch (NoSuchElementException e) { return ResponseEntity.notFound().build(); }
+    }
+
+    @GetMapping("/suppliers") public com.fasterxml.jackson.databind.node.ArrayNode suppliers() { return data.listSuppliers(); }
+    @PostMapping("/suppliers") public ResponseEntity<?> createSupplier(@RequestBody JsonNode body) {
+        try { return ResponseEntity.status(201).body(data.createSupplier(body)); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+    @PutMapping("/suppliers/{id}") public ResponseEntity<?> updateSupplier(@PathVariable String id,@RequestBody JsonNode body) {
+        try { return ResponseEntity.ok(data.updateSupplier(id,body)); }
+        catch (NoSuchElementException e) { return ResponseEntity.notFound().build(); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+    @DeleteMapping("/suppliers/{id}") public ResponseEntity<?> deleteSupplier(@PathVariable String id) {
+        try { data.deleteSupplier(id); return ResponseEntity.noContent().build(); }
+        catch (NoSuchElementException e) { return ResponseEntity.notFound().build(); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+
+    @GetMapping("/coupons") public com.fasterxml.jackson.databind.node.ArrayNode coupons() { return data.listCoupons(); }
+    @PostMapping("/coupons") public ResponseEntity<?> createCoupon(@RequestBody JsonNode body) {
+        try { return ResponseEntity.status(201).body(data.createCoupon(body)); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+    @PutMapping("/coupons/{id}") public ResponseEntity<?> updateCoupon(@PathVariable String id,@RequestBody JsonNode body) {
+        try { return ResponseEntity.ok(data.updateCoupon(id,body)); }
+        catch (NoSuchElementException e) { return ResponseEntity.notFound().build(); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+    @DeleteMapping("/coupons/{id}") public ResponseEntity<?> deleteCoupon(@PathVariable String id) {
+        data.deleteCoupon(id); return ResponseEntity.noContent().build();
+    }
+
     private Map<String, Object> safe(StoreUser u) {
         return Map.of("id", String.valueOf(u.getId()), "name", u.getName(), "email", u.getEmail(), "role", u.getRole().toLowerCase(), "active", u.isActive());
     }

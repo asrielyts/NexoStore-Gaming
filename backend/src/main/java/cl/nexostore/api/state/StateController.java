@@ -57,6 +57,12 @@ public class StateController {
         return ResponseEntity.ok(safe);
     }
 
+    @PostMapping("/coupons/validate")
+    public ResponseEntity<?> validateCoupon(@RequestBody JsonNode body) {
+        try { return ResponseEntity.ok(data.validateCoupon(body.path("code").asText(""), new java.math.BigDecimal(body.path("subtotal").asText("0")))); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error",e.getMessage())); }
+    }
+
     @PostMapping("/messages")
     public ResponseEntity<?> message(@RequestBody JsonNode body) {
         try {

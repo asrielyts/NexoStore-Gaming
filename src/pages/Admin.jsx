@@ -15,7 +15,9 @@ import {
     Trash2,
     Pencil,
     CheckCircle2,
-    Mail
+    Mail,
+    Truck,
+    TicketPercent
 } from 'lucide-react';
 import {useStore} from '../context/StoreContext';
 import {
@@ -29,12 +31,15 @@ import {
     updateUser,
     deleteUser,
     updateOrder,
+    deleteOrder,
+    createSupplier, updateSupplier, deleteSupplier,
+    createCoupon, updateCoupon, deleteCoupon,
     deleteMessage,
     resetDatabase,
     money
 } from '../data/database';
 
-const nav = [['resumen', 'Resumen', LayoutDashboard], ['pedidos', 'Órdenes', ShoppingCart], ['productos', 'Productos', Boxes], ['categorias', 'Categorías', Grid3X3], ['usuarios', 'Usuarios', Users], ['reportes', 'Reportes', BarChart3], ['mensajes', 'Mensajes', Mail], ['perfil', 'Perfil', UserRound]];
+const nav = [['resumen', 'Resumen', LayoutDashboard], ['pedidos', 'Órdenes', ShoppingCart], ['productos', 'Productos', Boxes], ['categorias', 'Categorías', Grid3X3], ['proveedores', 'Proveedores', Truck], ['cupones', 'Cupones', TicketPercent], ['usuarios', 'Usuarios', Users], ['reportes', 'Reportes', BarChart3], ['mensajes', 'Mensajes', Mail], ['perfil', 'Perfil', UserRound]];
 const blank = {
     name: '',
     categoryId: '',
@@ -140,6 +145,7 @@ function ProductAdmin({db}) {
                                                                                                  })}>
                     <option value="">Seleccionar...</option>
                     {db.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+                <div className="col-md-6"><label className="form-label">Proveedor *</label><select required className="form-select" value={form.supplierId || ''} onChange={e => setForm({...form, supplierId:e.target.value})}><option value="">Seleccionar proveedor...</option>{(db.suppliers || []).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{!(db.suppliers||[]).length&&<small className="text-secondary">Registra primero un proveedor en la sección Proveedores.</small>}</div>
                 <div className="col-md-6"><label className="form-label">Ilustración</label><select
                     className="form-select" value={form.art}
                     onChange={e => setForm({...form, art: e.target.value})}>{symbols.map(s => <option
@@ -161,6 +167,7 @@ function ProductAdmin({db}) {
                 <tr>
                     <th>Producto</th>
                     <th>Categoría</th>
+                    <th>Proveedor</th>
                     <th>Precio</th>
                     <th>Stock</th>
                     <th>Acciones</th>
@@ -172,6 +179,7 @@ function ProductAdmin({db}) {
                                                             alt=""/><b>{p.name}</b></div>
                     </td>
                     <td>{db.categories.find(c => c.id === p.categoryId)?.name || '—'}</td>
+                    <td>{(db.suppliers || []).find(s => s.id === p.supplierId)?.name || '—'}</td>
                     <td>{money(p.price)}</td>
                     <td>{p.stock}</td>
                     <td>
@@ -265,6 +273,7 @@ function OrdersAdmin({db}) {
                     <th>Total</th>
                     <th>Estado</th>
                     <th>Detalle</th>
+                    <th>Acciones</th>
                 </tr>
                 </thead>
                 <tbody>{db.orders.map(o => <tr key={o.id}>
@@ -286,21 +295,38 @@ function OrdersAdmin({db}) {
                         <option value="entregado">Entregado</option>
                         <option value="rechazado">Rechazado</option>
                     </select></td>
-                    <td>
-                        <button className="btn btn-sm btn-outline-light" onClick={() => setSelected(o.id)}>Ver boleta
-                        </button>
-                    </td>
+                    <td><button className="btn btn-sm btn-outline-light" onClick={() => setSelected(o.id)}>Ver boleta</button></td>
+                    <td><button className="btn btn-sm btn-outline-danger" aria-label={'Eliminar pedido '+o.id} onClick={async()=>{if(!window.confirm(`¿Eliminar definitivamente el pedido ${o.id} y sus detalles?`))return;try{await deleteOrder(o.id);if(selected===o.id)setSelected(null);}catch(err){window.alert(err.message);}}}><Trash2 size={16}/> Eliminar</button></td>
                 </tr>)}</tbody>
             </table>}{order && <div className="mt-4 pt-3 border-top" role="region" aria-label="Boleta de compra">
             <div className="d-flex align-items-center justify-content-between"><h4>Boleta / Orden {order.id}</h4>
                 <button className="btn btn-sm btn-outline-light" onClick={() => setSelected(null)}>Cerrar</button>
             </div>
-            <p>Cliente: {order.customer.name} · {order.customer.email}</p>{order.items.map(i => <div
+            <p>Cliente: {order.customer.name} · {order.customer.email}</p>{order.couponCode&&<p>Cupón: <b>{order.couponCode}</b> · Descuento: <b>{money(order.discountAmount)}</b></p>}{order.items.map(i => <div
             className="summary-line" key={i.productId}><span>{i.name} × {i.quantity}</span><b>{money(i.subtotal)}</b>
         </div>)}
             <div className="summary-total">TOTAL {money(order.total)}</div>
         </div>}</div>
     </>
+}
+
+function SuppliersAdmin({db}) {
+    const blankSupplier={name:'',contactName:'',email:'',phone:'',address:'',notes:''};
+    const [form,setForm]=useState(blankSupplier),[editing,setEditing]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+    const start=s=>{setEditing(s?.id||'NEW');setForm(s?{...s}:blankSupplier);setError('');setNotice('');};
+    const save=async e=>{e.preventDefault();try{if(editing==='NEW')await createSupplier(form);else await updateSupplier(editing,form);setEditing(null);setNotice('Proveedor guardado.');setError('');}catch(err){setError(err.message);}};
+    const remove=async s=>{if(!window.confirm(`¿Eliminar proveedor ${s.name}?`))return;try{await deleteSupplier(s.id);setNotice('Proveedor eliminado.');}catch(err){setError(err.message);}};
+    return <><div className="admin-toolbar"><h3>Proveedores</h3><button className="btn btn-neon" onClick={()=>start()}><Plus size={17}/> Nuevo proveedor</button></div>{notice&&<p className="alert alert-success">{notice}</p>}{editing&&<form className="surface-panel admin-edit" onSubmit={save}><h4>{editing==='NEW'?'Crear proveedor':'Editar proveedor'}</h4><div className="row g-3">{[['name','Nombre proveedor'],['contactName','Contacto'],['email','Correo'],['phone','Teléfono'],['address','Dirección']].map(([k,l])=><div className="col-md-6" key={k}><label className="form-label">{l}</label><input className="form-control" required={k==='name'} value={form[k]||''} onChange={e=>setForm({...form,[k]:e.target.value})}/></div>)}<div className="col-12"><label className="form-label">Notas</label><textarea className="form-control" value={form.notes||''} onChange={e=>setForm({...form,notes:e.target.value})}/></div></div>{error&&<p className="alert alert-danger mt-3">{error}</p>}<div className="d-flex gap-2 mt-3"><button className="btn btn-neon"><Save size={16}/> Guardar</button><button type="button" className="btn btn-outline-light" onClick={()=>setEditing(null)}>Cancelar</button></div></form>}<div className="surface-panel table-responsive"><table className="table table-dark align-middle"><thead><tr><th>Proveedor</th><th>Contacto</th><th>Correo / teléfono</th><th>Productos</th><th>Acciones</th></tr></thead><tbody>{(db.suppliers||[]).map(s=><tr key={s.id}><td><b>{s.name}</b><small className="d-block text-secondary">{s.address}</small></td><td>{s.contactName||'—'}</td><td>{s.email||'—'}<small className="d-block text-secondary">{s.phone}</small></td><td>{db.products.filter(p=>p.supplierId===s.id).length}</td><td><div className="admin-actions"><button aria-label={'Editar '+s.name} onClick={()=>start(s)}><Pencil size={16}/></button><button aria-label={'Eliminar '+s.name} onClick={()=>remove(s)}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table>{!(db.suppliers||[]).length&&<p>No hay proveedores registrados.</p>}</div></>;
+}
+
+function CouponsAdmin({db}) {
+    const blankCoupon={code:'',discountType:'percentage',discountValue:10,usesLimit:1,usesCount:0,expirationDate:new Date(Date.now()+30*86400000).toISOString().slice(0,10),description:''};
+    const [form,setForm]=useState(blankCoupon),[editing,setEditing]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+    const start=c=>{setEditing(c?.id||'NEW');setForm(c?{...c}:blankCoupon);setError('');setNotice('');};
+    const save=async e=>{e.preventDefault();try{const fields={...form,discountValue:Number(form.discountValue),usesLimit:Number(form.usesLimit),usesCount:Number(form.usesCount)};if(editing==='NEW')await createCoupon(fields);else await updateCoupon(editing,fields);setEditing(null);setNotice('Cupón guardado.');setError('');}catch(err){setError(err.message);}};
+    const remove=async c=>{if(!window.confirm(`¿Eliminar cupón ${c.code}?`))return;try{await deleteCoupon(c.id);setNotice('Cupón eliminado.');}catch(err){setError(err.message);}};
+    const status=c=>c.status==='expirado'?'Expirado':c.status==='canjeado'?'Canjeado':'Disponible';
+    return <><div className="admin-toolbar"><h3>Cupones de descuento</h3><button className="btn btn-neon" onClick={()=>start()}><Plus size={17}/> Nuevo cupón</button></div><p className="muted">Disponible: aún tiene usos y no ha expirado. Canjeado: alcanzó el máximo de usos. Expirado: superó su fecha de vencimiento.</p>{notice&&<p className="alert alert-success">{notice}</p>}{editing&&<form className="surface-panel admin-edit" onSubmit={save}><h4>{editing==='NEW'?'Crear cupón':'Editar cupón'}</h4><div className="row g-3"><div className="col-md-4"><label className="form-label">Código</label><input className="form-control" required value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></div><div className="col-md-4"><label className="form-label">Tipo de descuento</label><select className="form-select" value={form.discountType} onChange={e=>setForm({...form,discountType:e.target.value})}><option value="percentage">Porcentaje (%)</option><option value="fixed">Monto fijo (CLP)</option></select></div><div className="col-md-4"><label className="form-label">Descuento</label><input type="number" min="0.01" max={form.discountType==='percentage'?100:undefined} step="0.01" className="form-control" required value={form.discountValue} onChange={e=>setForm({...form,discountValue:e.target.value})}/></div><div className="col-md-4"><label className="form-label">Usos máximos</label><input type="number" min="1" className="form-control" required value={form.usesLimit} onChange={e=>setForm({...form,usesLimit:e.target.value})}/></div><div className="col-md-4"><label className="form-label">Usos realizados</label><input type="number" min="0" max={form.usesLimit} className="form-control" required value={form.usesCount} onChange={e=>setForm({...form,usesCount:e.target.value})}/></div><div className="col-md-4"><label className="form-label">Fecha expiración</label><input type="date" className="form-control" required value={form.expirationDate} onChange={e=>setForm({...form,expirationDate:e.target.value})}/></div><div className="col-12"><label className="form-label">Descripción</label><input className="form-control" value={form.description||''} onChange={e=>setForm({...form,description:e.target.value})}/></div></div>{error&&<p className="alert alert-danger mt-3">{error}</p>}<div className="d-flex gap-2 mt-3"><button className="btn btn-neon"><Save size={16}/> Guardar</button><button type="button" className="btn btn-outline-light" onClick={()=>setEditing(null)}>Cancelar</button></div></form>}<div className="surface-panel table-responsive"><table className="table table-dark align-middle"><thead><tr><th>Código</th><th>Descuento</th><th>Usos</th><th>Vence</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{(db.coupons||[]).map(c=><tr key={c.id}><td><b>{c.code}</b><small className="d-block text-secondary">{c.description}</small></td><td>{c.discountType==='percentage'?`${c.discountValue}%`:money(c.discountValue)}</td><td>{c.usesCount} / {c.usesLimit}</td><td>{c.expirationDate}</td><td><span className="status-tag">{status(c)}</span></td><td><div className="admin-actions"><button aria-label={'Editar '+c.code} onClick={()=>start(c)}><Pencil size={16}/></button><button aria-label={'Eliminar '+c.code} onClick={()=>remove(c)}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table>{!(db.coupons||[]).length&&<p>No hay cupones registrados.</p>}</div></>;
 }
 
 function UsersAdmin({db, session}) {
@@ -530,7 +556,7 @@ export function Admin() {
                     demostración.</p></div>
                 <span className="admin-avatar">{session.name[0]}</span></div>
             {section === 'resumen' && <AdminDashboard db={db}/>}{section === 'productos' &&
-            <ProductAdmin db={db}/>}{section === 'categorias' && <CategoryAdmin db={db}/>}{section === 'pedidos' &&
+            <ProductAdmin db={db}/>}{section === 'categorias' && <CategoryAdmin db={db}/>}{section === 'proveedores' && <SuppliersAdmin db={db}/>}{section === 'cupones' && <CouponsAdmin db={db}/>}{section === 'pedidos' &&
             <OrdersAdmin db={db}/>}{section === 'usuarios' &&
             <UsersAdmin db={db} session={session}/>}{section === 'reportes' &&
             <ReportsAdmin db={db}/>}{section === 'mensajes' && <MessagesAdmin db={db}/>}{section === 'perfil' &&

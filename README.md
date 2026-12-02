@@ -48,13 +48,13 @@ Estas credenciales son únicamente para la evaluación local. Cambia las contras
 - JWT se entrega en cookie `NEXOSTORE_TOKEN` `HttpOnly`, `SameSite=Lax`; React no puede leer ni guardar el token.
 - `GET /api/catalog` devuelve solo productos, categorías y publicaciones.
 - `GET /api/state` y `/api/admin/**` requieren rol ADMIN y devuelven usuarios sin hashes ni contraseñas.
-- El backend calcula precios y totales de órdenes, valida stock y lo descuenta únicamente cuando la compra simulada se aprueba.
-- Usuarios, productos, categorías, publicaciones, mensajes, órdenes y líneas de pedido se guardan en tablas H2. El carrito también se persiste en `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`, usando una clave aleatoria del navegador. El backend valida stock nuevamente al comprar.
+- El backend calcula precios y totales, aplica cupones, valida stock y descuenta inventario solo cuando la compra simulada se aprueba. El panel permite eliminar pedidos y sus líneas.
+- Usuarios, productos, categorías, publicaciones, mensajes, órdenes y líneas de pedido se guardan en tablas H2. El carrito se persiste en `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`, usando una clave aleatoria del navegador. Proveedores y cupones se guardan en `SUPPLIERS` y `COUPONS`. Los cupones se validan en el checkout y consumen un uso solo si el pago simulado se aprueba. El backend valida stock nuevamente al comprar.
 - Los pagos son simulados; no se procesan tarjetas ni transacciones reales.
 
 ## Tablas de base de datos
 
-Las tablas activas son `STORE_USERS`, `PRODUCTS`, `CATEGORIES`, `POSTS`, `ORDERS`, `ORDER_ITEMS`, `CONTACT_MESSAGES`, `SHOPPING_CARTS` y `SHOPPING_CART_ITEMS`. La tabla `STORE_SNAPSHOT` se conserva como estructura legacy de migración, pero ya no recibe escrituras.
+Las tablas activas son `STORE_USERS`, `PRODUCTS`, `CATEGORIES`, `POSTS`, `ORDERS`, `ORDER_ITEMS`, `CONTACT_MESSAGES`, `SHOPPING_CARTS`, `SHOPPING_CART_ITEMS`, `SUPPLIERS` y `COUPONS`. La tabla `STORE_SNAPSHOT` se conserva como estructura legacy de migración, pero ya no recibe escrituras.
 
 Al primer arranque de esta versión, el backend migra el contenido de la fila antigua `STORE_SNAPSHOT` a las tablas relacionales y elimina esa fila después de migrar correctamente. **Haz una copia de `backend/data/nexostore.mv.db` antes de actualizar y conserva ese archivo para que la migración pueda recuperar tus datos.** Si no hay datos anteriores, carga `store-seed.json`.
 

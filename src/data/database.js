@@ -74,6 +74,8 @@ export async function loadAdminState() {
         orders: Array.isArray(data?.orders) ? data.orders : [],
         messages: Array.isArray(data?.messages) ? data.messages : [],
         posts: Array.isArray(data?.posts) ? data.posts : [],
+        suppliers: Array.isArray(data?.suppliers) ? data.suppliers : [],
+        coupons: Array.isArray(data?.coupons) ? data.coupons : [],
     };
 }
 
@@ -119,16 +121,30 @@ export const deleteUser = id =>
 export const updateOrder = (id, patch) =>
     withRefresh(api(`/api/admin/orders/${encodeURIComponent(id)}`, {method: 'PATCH', body: JSON.stringify(patch)}));
 
+export const deleteOrder = id =>
+    withRefresh(api(`/api/admin/orders/${encodeURIComponent(id)}`, {method: 'DELETE'}));
+
+export const createSupplier = fields => withRefresh(api('/api/admin/suppliers', {method:'POST', body:JSON.stringify(fields)}));
+export const updateSupplier = (id, fields) => withRefresh(api(`/api/admin/suppliers/${encodeURIComponent(id)}`, {method:'PUT', body:JSON.stringify(fields)}));
+export const deleteSupplier = id => withRefresh(api(`/api/admin/suppliers/${encodeURIComponent(id)}`, {method:'DELETE'}));
+export const createCoupon = fields => withRefresh(api('/api/admin/coupons', {method:'POST', body:JSON.stringify(fields)}));
+export const updateCoupon = (id, fields) => withRefresh(api(`/api/admin/coupons/${encodeURIComponent(id)}`, {method:'PUT', body:JSON.stringify(fields)}));
+export const deleteCoupon = id => withRefresh(api(`/api/admin/coupons/${encodeURIComponent(id)}`, {method:'DELETE'}));
+
 export const deleteMessage = id =>
     withRefresh(api(`/api/admin/messages/${encodeURIComponent(id)}`, {method: 'DELETE'}));
 
 export const resetDatabase = () =>
     withRefresh(api('/api/admin/reset', {method: 'POST'}));
 
-export async function createOrder({customer, items, paymentMethod, simulateFailure = false}) {
+export async function validateCoupon(code, subtotal) {
+    return api("/api/coupons/validate", {method:"POST", body:JSON.stringify({code,subtotal})});
+}
+
+export async function createOrder({customer, items, paymentMethod, simulateFailure = false, couponCode = ""}) {
     const order = await api('/api/orders', {
         method: 'POST',
-        body: JSON.stringify({customer, items, paymentMethod, simulateFailure}),
+        body: JSON.stringify({customer, items, paymentMethod, simulateFailure, couponCode}),
     });
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('nexostore:order', {detail: order}));

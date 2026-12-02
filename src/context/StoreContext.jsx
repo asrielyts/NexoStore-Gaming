@@ -2,7 +2,7 @@ import React, {createContext, useContext, useEffect, useMemo, useState, useCallb
 import {loadCatalog, loadAdminState, loadCart, persistCart, api} from '../data/database';
 import {currentUserApi, logoutApi} from '../services/authApi';
 
-const empty = {version: 2, products: [], categories: [], users: [], orders: [], messages: [], posts: []};
+const empty = {version: 2, products: [], categories: [], users: [], orders: [], messages: [], posts: [], suppliers: [], coupons: []};
 const StoreContext = createContext(null);
 
 export function StoreProvider({children}) {

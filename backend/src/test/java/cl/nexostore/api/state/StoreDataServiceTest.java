@@ -80,4 +80,30 @@ class StoreDataServiceTest {
         assertEquals("pagado", order.path("status").asText());
         assertEquals(stock - 1, data.publicCatalog().path("products").get(1).path("stock").asInt());
     }
+    @Test
+    void couponDiscountIsAppliedAndUseLimitMarksItRedeemed() throws Exception {
+        var coupon = data.createCoupon(mapper.readTree("{\"code\":\"TEST10\",\"discountType\":\"percentage\",\"discountValue\":10,\"usesLimit\":1,\"usesCount\":0,\"expirationDate\":\"2099-12-31\"}"));
+        var request = mapper.readTree("{\"customer\":{\"name\":\"Test\",\"email\":\"test@example.cl\",\"address\":\"Demo 1\",\"region\":\"RM\"},\"items\":[{\"productId\":\"P102\",\"quantity\":1}],\"paymentMethod\":\"demo\",\"couponCode\":\"TEST10\"}");
+        var order=data.createOrder(request,null);
+        assertEquals(31491,order.path("total").asDouble(),0.01);
+        assertEquals("canjeado",data.state().path("coupons").get(0).path("status").asText());
+        assertThrows(IllegalArgumentException.class,()->data.validateCoupon("TEST10",new java.math.BigDecimal("69980")));
+    }
+
+    @Test
+    void supplierCanBeAssignedToProductAndCannotBeDeletedWhileUsed() throws Exception {
+        var supplier=data.createSupplier(mapper.readTree("{\"name\":\"Proveedor demo\",\"email\":\"proveedor@example.cl\"}"));
+        var product=data.createProduct(mapper.readTree("{\"name\":\"Producto test\",\"categoryId\":\"teclados\",\"supplierId\":\""+supplier.path("id").asText()+"\",\"price\":1000,\"oldPrice\":0,\"stock\":2}"));
+        assertEquals(supplier.path("id").asText(),product.path("supplierId").asText());
+        assertThrows(IllegalArgumentException.class,()->data.deleteSupplier(supplier.path("id").asText()));
+    }
+
+    @Test
+    void orderCanBeDeletedFromPersistentStore() throws Exception {
+        var request=mapper.readTree("{\"customer\":{\"name\":\"Test\",\"email\":\"test@example.cl\",\"address\":\"Demo 1\",\"region\":\"RM\"},\"items\":[{\"productId\":\"P102\",\"quantity\":1}],\"paymentMethod\":\"demo\"}");
+        var order=data.createOrder(request,null);
+        data.deleteOrder(order.path("id").asText());
+        assertTrue(data.state().path("orders").isEmpty());
+    }
+
 }
